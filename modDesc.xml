@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no" ?>
-<modDesc descVersion="109">
+<modDesc descVersion="117">
     <author>Nalathan</author>
-    <version>1.0.0.0</version>
+    <version>1.0.9.0</version>
     <title>
         <en>Forage Silo Extension</en>
         <de>Futter Silo Erweiterung</de>
@@ -25,7 +25,13 @@ Features:
 - Protection for already stored fill types
 - Support for base game, DLCs, mod maps and additional fill type mods
 
-GitHub: https://github.com/Nalathan01/FS25_ForageSiloExtension/issues]]></en>
+GitHub: https://github.com/Nalathan01/FS25_ForageSiloExtension/issues
+
+Changelog 1.0.9.0:
+- Compatibility with the current game version
+- Error handling reworked: possible problems are now checked in advance instead of being silently suppressed
+- Multiplayer: fixed join problems with more than 255 fill types (production points lost fill types on the server)
+- Multiplayer: silo fill types and the mod settings now come from the server, changes in multiplayer apply after a restart]]></en>
         <de><![CDATA[Die Forage Silo Extension erweitert normale Hofsilos um zusätzliche Lageroptionen für Futter und Schüttgut.
 
 Standardmäßig ist die Futtersiloerweiterung aktiv. Dadurch können normale Hofsilos zusätzliche FillTypes aufnehmen und wieder ausgeben, die zur Herstellung und Lagerung von Tierfutter relevant sind. 
@@ -43,7 +49,13 @@ Funktionen:
 - Schutz bereits eingelagerter FillTypes
 - Unterstützung für Basegame, DLCs, Modmaps und zusätzliche FillType Mods
 
-GitHub: https://github.com/Nalathan01/FS25_ForageSiloExtension/issues]]></de>
+GitHub: https://github.com/Nalathan01/FS25_ForageSiloExtension/issues
+
+Changelog 1.0.9.0:
+- Kompatibilität mit der aktuellen Spielversion
+- Fehlerbehandlung überarbeitet: mögliche Probleme werden jetzt vorab geprüft, statt still unterdrückt zu werden
+- Multiplayer: Beitrittsprobleme mit mehr als 255 Filltypes behoben (Produktionen verloren auf dem Server Filltypes)
+- Multiplayer: Silo-Filltypes und Einstellungen kommen jetzt vom Server, Änderungen im Multiplayer gelten nach einem Neustart]]></de>
         <fr><![CDATA[Forage Silo Extension ajoute des options de stockage supplémentaires pour le fourrage et les matières en vrac aux silos de ferme normaux.
 
 L'extension de silo fourrager est activée par défaut. Les silos de ferme normaux peuvent ainsi accepter et décharger des types de remplissage supplémentaires utiles pour la production et le stockage de l'alimentation animale.
@@ -61,7 +73,13 @@ Fonctions :
 - Protection des types de remplissage déjà stockés
 - Prise en charge du jeu de base, des DLC, des cartes moddées et des mods ajoutant des types de remplissage
 
-GitHub : https://github.com/Nalathan01/FS25_ForageSiloExtension/issues]]></fr>
+GitHub : https://github.com/Nalathan01/FS25_ForageSiloExtension/issues
+
+Changelog 1.0.9.0:
+- Compatibilité avec la version actuelle du jeu
+- Gestion des erreurs revue : les problèmes possibles sont désormais vérifiés à l'avance au lieu d'être ignorés silencieusement
+- Multijoueur : problèmes de connexion avec plus de 255 types de remplissage corrigés (les productions perdaient des types sur le serveur)
+- Multijoueur : les types des silos et les réglages viennent désormais du serveur, les changements en multijoueur s'appliquent après un redémarrage]]></fr>
     </description>
 <l10n>
         <text name="fse_setting_title">
@@ -93,6 +111,7 @@ GitHub : https://github.com/Nalathan01/FS25_ForageSiloExtension/issues]]></fr>
     <iconFilename>icon_ForageSiloExtension.dds</iconFilename>
     <multiplayer supported="true" />
     <extraSourceFiles>
+        <sourceFile filename="scripts/ForageSiloExtensionSettingsEvent.lua" />
         <sourceFile filename="scripts/ForageSiloExtension.lua" />
     </extraSourceFiles>
 </modDesc>

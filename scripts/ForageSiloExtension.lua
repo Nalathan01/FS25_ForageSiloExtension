@@ -24,7 +24,7 @@ ForageSiloExtension.systemFillTypeNames = {
 }
 
 function ForageSiloExtension:isValidFillTypeIndex(fillTypeIndex)
-    return type(fillTypeIndex) == "number" and fillTypeIndex > 0 and fillTypeIndex < 256 and math.floor(fillTypeIndex) == fillTypeIndex
+    return type(fillTypeIndex) == "number" and fillTypeIndex > 0 and math.floor(fillTypeIndex) == fillTypeIndex
 end
 
 function ForageSiloExtension:addIndexToSet(target, fillTypeIndex)
@@ -103,7 +103,28 @@ function ForageSiloExtension:getSettingsFilename()
     return nil
 end
 
+function ForageSiloExtension:isMultiplayer()
+    return g_currentMission ~= nil and g_currentMission.missionDynamicInfo ~= nil and g_currentMission.missionDynamicInfo.isMultiplayer == true
+end
+
+function ForageSiloExtension:isClientOnly()
+    return g_currentMission ~= nil and not g_currentMission:getIsServer()
+end
+
+function ForageSiloExtension:applyServerSettings(feedFillTypes, allFillTypes)
+    self.serverSettingsReceived = true
+    self.settings.feedFillTypes = feedFillTypes == true or allFillTypes == true
+    self.settings.allFillTypes = allFillTypes == true
+    self.pendingSettings.feedFillTypes = self.settings.feedFillTypes
+    self.pendingSettings.allFillTypes = self.settings.allFillTypes
+    self:extendAllLoadedPlaceables()
+    self:updateSettingsControls()
+end
+
 function ForageSiloExtension:loadSettings()
+    if self.serverSettingsReceived == true or self:isClientOnly() then
+        return
+    end
     self.settings.feedFillTypes = true
     self.settings.allFillTypes = false
     self.pendingSettings.feedFillTypes = true
@@ -209,7 +230,7 @@ end
 
 
 function ForageSiloExtension:prepareSavedStorageFillTypes(storage, xmlFile, key)
-    if storage == nil or xmlFile == nil or key == nil then
+    if storage == nil or xmlFile == nil or key == nil or storage._fseManaged ~= true then
         return
     end
     self:rememberStorageBaseline(storage)
@@ -248,12 +269,17 @@ function ForageSiloExtension.onStorageLoadFromXMLFile(storage, xmlFile, key)
 end
 
 function ForageSiloExtension:addSortedFillType(storage, fillTypeIndex)
-    if storage == nil or not self:isValidFillTypeIndex(fillTypeIndex) then
+    if storage == nil or storage._fseSyncedFromServer == true or not self:isValidFillTypeIndex(fillTypeIndex) then
         return
     end
-    local fillTypeSet = self:collectFillTypeIndexes(storage.sortedFillTypes)
-    fillTypeSet[fillTypeIndex] = true
-    storage.sortedFillTypes = self:getSortedIndexes(fillTypeSet)
+    storage.sortedFillTypes = storage.sortedFillTypes or {}
+    for _, value in ipairs(storage.sortedFillTypes) do
+        if value == fillTypeIndex then
+            return
+        end
+    end
+    table.insert(storage.sortedFillTypes, fillTypeIndex)
+    table.sort(storage.sortedFillTypes)
 end
 
 function ForageSiloExtension:addFillTypeToTable(fillTypes, fillTypeIndex)
@@ -569,7 +595,9 @@ function ForageSiloExtension:rebuildPlaceableFillTypes(placeable, validStorages)
             self:addIndexesToSet(storageAllowed, self:getActiveFillTypeIndexes())
             self:addSetToSet(storageAllowed, self:getStoredFillTypeSet(storage))
             self:applyFillTypeSet(storage, "fillTypes", storageAllowed)
-            self:applyFillTypeSet(storage, "sortedFillTypes", storageAllowed)
+            if storage._fseSyncedFromServer ~= true then
+                self:applyFillTypeSet(storage, "sortedFillTypes", storageAllowed)
+            end
             for fillTypeIndex in pairs(storageAllowed) do
                 self:setFillTypeCapacity(storage, fillTypeIndex)
             end
@@ -683,6 +711,9 @@ function ForageSiloExtension:extendPlaceable(placeable)
     if #validStorages == 0 then
         return
     end
+    for _, storage in ipairs(validStorages) do
+        storage._fseManaged = true
+    end
     self:rememberPlaceableBaseline(placeable, validStorages)
     self:preserveStoredFillTypes(placeable)
 
@@ -709,9 +740,9 @@ function ForageSiloExtension:extendAllLoadedPlaceables()
         return
     end
     for _, placeable in pairs(g_currentMission.placeableSystem.placeables) do
-        pcall(function()
+        if placeable.isDeleting ~= true and placeable.isDeleted ~= true then
             self:extendPlaceable(placeable)
-        end)
+        end
     end
 end
 
@@ -816,6 +847,9 @@ function ForageSiloExtension:updateSettingsControls()
     for _, control in ipairs(self.uiControls) do
         if control.settingName ~= nil then
             self:setControlState(control, self:getPendingSetting(control.settingName))
+            if control.option ~= nil and control.option.setDisabled ~= nil then
+                control.option:setDisabled(self:isClientOnly())
+            end
         end
     end
 end
@@ -829,6 +863,14 @@ function ForageSiloExtension:applyPendingSettings()
     local oldAllFillTypes = self.settings.allFillTypes == true
     local newFeedFillTypes = self.pendingSettings.feedFillTypes == true
     local newAllFillTypes = self.pendingSettings.allFillTypes == true
+
+    if self:isClientOnly() then
+        return
+    end
+    if self:isMultiplayer() then
+        self:saveSettings()
+        return
+    end
 
     self.settings.feedFillTypes = newFeedFillTypes
     self.settings.allFillTypes = newAllFillTypes
@@ -904,7 +946,57 @@ function ForageSiloExtension.onMapLoaded()
 end
 
 function ForageSiloExtension.onSaveGame()
-    ForageSiloExtension:saveSettings()
+    if not ForageSiloExtension:isClientOnly() then
+        ForageSiloExtension:saveSettings()
+    end
+end
+
+function ForageSiloExtension:applySyncedStorageFillTypes(storage, fillTypeList)
+    storage.fillTypes = storage.fillTypes or {}
+    storage.fillLevels = storage.fillLevels or {}
+    storage.fillLevelsLastSynced = storage.fillLevelsLastSynced or {}
+    storage.fillLevelsLastPublished = storage.fillLevelsLastPublished or {}
+    for _, fillTypeIndex in ipairs(fillTypeList) do
+        self:addFillTypeToTable(storage.fillTypes, fillTypeIndex)
+        if storage.fillLevels[fillTypeIndex] == nil then
+            storage.fillLevels[fillTypeIndex] = 0
+        end
+        if storage.fillLevelsLastSynced[fillTypeIndex] == nil then
+            storage.fillLevelsLastSynced[fillTypeIndex] = 0
+        end
+        if storage.fillLevelsLastPublished[fillTypeIndex] == nil then
+            storage.fillLevelsLastPublished[fillTypeIndex] = 0
+        end
+        self:setFillTypeCapacity(storage, fillTypeIndex)
+    end
+    storage.sortedFillTypes = fillTypeList
+    storage._fseManaged = true
+    storage._fseSyncedFromServer = true
+end
+
+function ForageSiloExtension.onStorageWriteStream(storage, streamId, connection)
+    if streamWriteBool(streamId, storage._fseManaged == true) then
+        local fillTypeList = storage.sortedFillTypes or {}
+        streamWriteUInt16(streamId, #fillTypeList)
+        for _, fillTypeIndex in ipairs(fillTypeList) do
+            streamWriteUIntN(streamId, fillTypeIndex, FillTypeManager.SEND_NUM_BITS)
+        end
+    end
+end
+
+function ForageSiloExtension.onStorageReadStream(storage, streamId, connection)
+    if streamReadBool(streamId) then
+        local fillTypeList = {}
+        local count = streamReadUInt16(streamId)
+        for _ = 1, count do
+            table.insert(fillTypeList, streamReadUIntN(streamId, FillTypeManager.SEND_NUM_BITS))
+        end
+        ForageSiloExtension:applySyncedStorageFillTypes(storage, fillTypeList)
+    end
+end
+
+function ForageSiloExtension.onSendInitialClientState(mission, connection, user, farm)
+    connection:sendEvent(ForageSiloExtensionSettingsEvent.new(ForageSiloExtension.settings.feedFillTypes, ForageSiloExtension.settings.allFillTypes))
 end
 
 function ForageSiloExtension.install()
@@ -925,6 +1017,11 @@ function ForageSiloExtension.install()
     end
     if Storage ~= nil then
         Storage.loadFromXMLFile = Utils.prependedFunction(Storage.loadFromXMLFile, ForageSiloExtension.onStorageLoadFromXMLFile)
+        Storage.writeStream = Utils.prependedFunction(Storage.writeStream, ForageSiloExtension.onStorageWriteStream)
+        Storage.readStream = Utils.prependedFunction(Storage.readStream, ForageSiloExtension.onStorageReadStream)
+    end
+    if FSBaseMission ~= nil and FSBaseMission.sendInitialClientState ~= nil then
+        FSBaseMission.sendInitialClientState = Utils.appendedFunction(FSBaseMission.sendInitialClientState, ForageSiloExtension.onSendInitialClientState)
     end
 end
 
